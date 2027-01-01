@@ -24,6 +24,9 @@ pub(crate) struct MouseState {
 
     /// The instant of the last click.
     last_normal_click: Option<Duration>,
+
+    /// The button the current press started on, so a release elsewhere does not activate a button.
+    pressed_button: Option<ButtonKind>,
 }
 
 impl MouseState {
@@ -37,6 +40,16 @@ impl MouseState {
         wm_capabilities: &WindowManagerCapabilities,
     ) -> Option<FrameAction> {
         let maximized = state.contains(WindowState::MAXIMIZED);
+        let pressed_button = if pressed {
+            self.pressed_button = match self.location {
+                Location::Button(kind) => Some(kind),
+                _ => None,
+            };
+            None
+        } else {
+            self.pressed_button.take()
+        };
+        let released_on = |kind| !pressed && pressed_button == Some(kind);
         let action = match self.location {
             Location::Top if resizable => FrameAction::Resize(ResizeEdge::Top),
             Location::TopLeft if resizable => FrameAction::Resize(ResizeEdge::TopLeft),
@@ -46,14 +59,22 @@ impl MouseState {
             Location::BottomRight if resizable => FrameAction::Resize(ResizeEdge::BottomRight),
             Location::Right if resizable => FrameAction::Resize(ResizeEdge::Right),
             Location::TopRight if resizable => FrameAction::Resize(ResizeEdge::TopRight),
-            Location::Button(ButtonKind::Close) if !pressed => FrameAction::Close,
-            Location::Button(ButtonKind::Maximize) if !pressed && !maximized => {
+            Location::Button(ButtonKind::Close) if released_on(ButtonKind::Close) => {
+                FrameAction::Close
+            }
+            Location::Button(ButtonKind::Maximize)
+                if released_on(ButtonKind::Maximize) && !maximized =>
+            {
                 FrameAction::Maximize
             }
-            Location::Button(ButtonKind::Maximize) if !pressed && maximized => {
+            Location::Button(ButtonKind::Maximize)
+                if released_on(ButtonKind::Maximize) && maximized =>
+            {
                 FrameAction::UnMaximize
             }
-            Location::Button(ButtonKind::Minimize) if !pressed => FrameAction::Minimize,
+            Location::Button(ButtonKind::Minimize) if released_on(ButtonKind::Minimize) => {
+                FrameAction::Minimize
+            }
             Location::Head
                 if pressed && wm_capabilities.contains(WindowManagerCapabilities::MAXIMIZE) =>
             {
