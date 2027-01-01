@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- Activate window buttons only when the press started on the same button
+
 ## 0.12.0
 
 - Bump sctk to 0.21
